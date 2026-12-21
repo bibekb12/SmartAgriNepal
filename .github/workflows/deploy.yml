@@ -1,0 +1,18 @@
+name: SmartAgri Deployment
+
+on:
+  push:
+    branches:
+      - development
+
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Deploy application
+        run: |
+          cd /var/www/SmartAgriNepal
+          bash ~/deploy/deploy.sh
