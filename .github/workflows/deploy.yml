@@ -1,4 +1,5 @@
-name: SmartAgri Deployment
+
+name: SmartAgri Auto Deploy
 
 on:
   push:
@@ -12,7 +13,28 @@ jobs:
     runs-on: self-hosted
 
     steps:
-      - name: Deploy application
+      - name: Pull latest source code
         run: |
           cd /var/www/SmartAgriNepal
-          bash ~/deploy/deploy.sh
+          git fetch origin development
+          git reset --hard origin/development
+
+      - name: Build Docker images
+        run: |
+          cd /var/www/SmartAgriNepal
+          docker compose build
+
+      - name: Run Django migrations
+        run: |
+          cd /var/www/SmartAgriNepal
+          docker compose run --rm backend python manage.py migrate
+
+      - name: Start updated containers
+        run: |
+          cd /var/www/SmartAgriNepal
+          docker compose up -d --remove-orphans
+
+      - name: Check containers
+        run: |
+          cd /var/www/SmartAgriNepal
+          docker compose ps

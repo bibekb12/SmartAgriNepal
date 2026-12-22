@@ -1,0 +1,70 @@
+
+# ==========================================
+# Django
+# ==========================================
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+ENV/
+
+# Django migrations (keep migration files tracked)
+# Uncomment only if you intentionally want to ignore migrations
+# */migrations/*
+
+# Django database
+db.sqlite3
+db.sqlite3-journal
+
+# Static and media files
+/staticfiles/
+/media/
+
+# Environment variables
+/backend/.env
+.env
+.env.*
+
+# Logs
+*.log
+
+# Coverage and testing
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+.nox/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+.pyre/
+
+# ==========================================
+# IDEs and Editors
+# ==========================================
+
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# General
+# ==========================================
+
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Local configuration
+*.local
