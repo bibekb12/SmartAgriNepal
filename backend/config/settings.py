@@ -12,7 +12,6 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 import environ
-from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -28,9 +27,12 @@ environ.Env.read_env(BASE_DIR / '.env')
 SECRET_KEY = env('DJANGO_SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = env('DEBUG', default=False)
+DEBUG = env.bool('DJANGO_DEBUG', default=False)
 
-ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=["localhost", "127.0.0.1"])
+ALLOWED_HOSTS = env.list(
+    'DJANGO_ALLOWED_HOSTS',
+    default=["localhost", "127.0.0.1"],
+)
 
 AUTH_USER_MODEL = 'accounts.User'
 
@@ -160,6 +162,9 @@ REST_FRAMEWORK = {
         "anon": "30/min",
         "user": "120/min",
     },
+    "EXCEPTION_HANDLER": "common.execptions.custom_exception_handler",
+    "DEFAULT_PAGINATION_CLASS": "common.pagination.StandardResultsPagination",
+    "PAGE_SIZE": 15,
 }
 
 SPECTACULAR_SETTINGS = {
@@ -206,6 +211,8 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:4321"])
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=["http://localhost:4321"])
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
