@@ -246,3 +246,6 @@ MAILERS = {
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+OPENWEATHER_API_KEY = env("OPENWEATHER_API_KEY", default="")
+WEATHER_CACHE_TTL_MINUTES = env.int("WEATHER_CACHE_TTL_MINUTES", default=30)
