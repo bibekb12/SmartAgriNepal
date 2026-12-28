@@ -1,7 +1,20 @@
 // frontend/services/admin.ts
 import { apiFetch } from "./api";
 import type { CropItem } from "./crops";
+import type { PaginatedResponse } from "./dashboard";
 import type { MarketItem } from "./marketplace";
+
+export interface AdminUserRecord {
+  id: number;
+  email: string;
+  username: string;
+  role: string;
+  is_verified_expert: boolean;
+  expert_profile?: {
+    full_name?: string;
+    specialization?: string;
+  } | null;
+}
 
 export interface ExpertAccountSummary {
   id: number;
@@ -40,16 +53,33 @@ export function createCrop(payload: {
   });
 }
 
-export function getExperts(): Promise<ExpertAccountSummary[]> {
-  return apiFetch<ExpertAccountSummary[]>("/auth/experts/");
+export async function getExperts(): Promise<ExpertAccountSummary[]> {
+  const data = await apiFetch<PaginatedResponse<AdminUserRecord> | AdminUserRecord[]>(
+    "/accounts/admin/users/"
+  );
+  const users = Array.isArray(data) ? data : data.results || [];
+  return users
+    .filter((u) => u.role === "expert")
+    .map((u) => ({
+      id: u.id,
+      email: u.email,
+      username: u.username,
+      role: u.role,
+      is_verified_expert: u.is_verified_expert,
+      full_name: u.expert_profile?.full_name || u.username,
+      specialization: u.expert_profile?.specialization || "",
+    }));
 }
 
 export function setExpertVerification(
   expertId: number,
   isVerified: boolean
 ): Promise<ExpertAccountSummary> {
-  return apiFetch<ExpertAccountSummary>(`/auth/experts/${expertId}/verify/`, {
-    method: "PATCH",
-    body: JSON.stringify({ is_verified_expert: isVerified }),
-  });
+  return apiFetch<ExpertAccountSummary>(
+    `/accounts/admin/users/${expertId}/verify-expert/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ is_verified_expert: isVerified }),
+    }
+  );
 }

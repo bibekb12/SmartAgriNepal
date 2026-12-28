@@ -1,5 +1,6 @@
 ---
 import DashboardLayout from "../../layouts/DashboardLayout.astro";
+import "../../styles/community/index.css";
 ---
 
 <DashboardLayout title="Expert Consultations" activeNav="community">
@@ -120,9 +121,10 @@ import DashboardLayout from "../../layouts/DashboardLayout.astro";
               canAnswer
                 ? `
                   <form class="reply-form" data-query-id="${q.id}">
-                    <input type="text" name="body" placeholder="Write verified agronomic advice..." required />
+                    <input type="text" name="body" minlength="5" placeholder="Write verified agronomic advice (min 5 chars)..." required />
                     <button type="submit" class="btn-secondary">Reply</button>
                   </form>
+                  <div class="reply-err" hidden></div>
                 `
                 : ""
             }
@@ -136,12 +138,20 @@ import DashboardLayout from "../../layouts/DashboardLayout.astro";
         e.preventDefault();
         const qid = Number(rf.dataset.queryId);
         const input = rf.querySelector("input") as HTMLInputElement;
-        await apiFetch(`/community/queries/${qid}/answers/`, {
-          method: "POST",
-          body: JSON.stringify({ body: input.value.trim() }),
-        });
-        input.value = "";
-        await loadQueries();
+        const errEl = rf.nextElementSibling as HTMLDivElement;
+        errEl.hidden = true;
+        try {
+          await apiFetch(`/community/queries/${qid}/answers/`, {
+            method: "POST",
+            body: JSON.stringify({ body: input.value.trim() }),
+          });
+          input.value = "";
+          await loadQueries();
+        } catch (err) {
+          const apiErr = (err || {}) as ApiErrorShape;
+          errEl.textContent = apiErr.message || "Could not post reply.";
+          errEl.hidden = false;
+        }
       });
     });
   }
@@ -174,172 +184,3 @@ import DashboardLayout from "../../layouts/DashboardLayout.astro";
   statusFilter.addEventListener("change", loadQueries);
   loadQueries();
 </script>
-
-<style>
-  .two-col {
-    display: grid;
-    grid-template-columns: 360px 1fr;
-    gap: 1rem;
-    align-items: start;
-  }
-
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 1.2rem;
-  }
-
-  .card h2 {
-    margin: 0 0 0.75rem;
-    font-size: 1.02rem;
-  }
-
-  .card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.85rem;
-  }
-
-  .form-grid,
-  .stack {
-    display: grid;
-    gap: 0.8rem;
-  }
-
-  .field {
-    display: grid;
-    gap: 0.3rem;
-  }
-
-  label {
-    font-size: 0.88rem;
-    font-weight: 600;
-  }
-
-  input,
-  textarea,
-  select {
-    padding: 0.58rem 0.72rem;
-    border: 1px solid #cbd5cf;
-    border-radius: 8px;
-    font-size: 0.92rem;
-    font-family: inherit;
-    background: #fff;
-  }
-
-  .btn-primary,
-  .btn-secondary {
-    border-radius: 8px;
-    font-weight: 600;
-    cursor: pointer;
-    font-size: 0.88rem;
-  }
-
-  .btn-primary {
-    background: var(--primary);
-    color: #fff;
-    border: none;
-    padding: 0.65rem 0.95rem;
-  }
-
-  .btn-secondary {
-    background: var(--primary-soft);
-    color: var(--primary);
-    border: none;
-    padding: 0.5rem 0.8rem;
-  }
-
-  .q-card {
-    border: 1px solid var(--border);
-    background: var(--bg);
-    border-radius: 10px;
-    padding: 0.9rem;
-    display: grid;
-    gap: 0.45rem;
-  }
-
-  .q-head,
-  .ans-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .q-desc,
-  .answer p {
-    margin: 0;
-    font-size: 0.9rem;
-    line-height: 1.45;
-  }
-
-  .q-meta {
-    font-size: 0.8rem;
-    color: var(--muted);
-  }
-
-  .pill,
-  .badge-ok {
-    background: var(--primary-soft);
-    color: var(--primary);
-    font-size: 0.75rem;
-    font-weight: 700;
-    padding: 0.18rem 0.5rem;
-    border-radius: 999px;
-    text-transform: capitalize;
-  }
-
-  .answers {
-    display: grid;
-    gap: 0.45rem;
-    margin-top: 0.25rem;
-  }
-
-  .answer {
-    background: var(--surface);
-    border-left: 3px solid var(--accent);
-    padding: 0.55rem 0.75rem;
-    border-radius: 6px;
-  }
-
-  .reply-form {
-    display: flex;
-    gap: 0.45rem;
-    margin-top: 0.25rem;
-  }
-
-  .reply-form input {
-    flex: 1;
-  }
-
-  .alert {
-    padding: 0.65rem 0.8rem;
-    border-radius: 8px;
-    font-size: 0.88rem;
-  }
-
-  .alert-ok {
-    background: var(--primary-soft);
-    color: var(--primary);
-  }
-
-  .alert-error {
-    background: #fef2f2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
-  }
-
-  .muted {
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-
-  @media (max-width: 900px) {
-    .two-col {
-      grid-template-columns: 1fr;
-    }
-  }
-</style>

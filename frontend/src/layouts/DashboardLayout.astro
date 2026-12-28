@@ -7,7 +7,6 @@ interface Props {
 const { title, activeNav = "dashboard" } = Astro.props;
 
 import "../styles/dashboard/dashboardLayout.css";
-
 import Navbar from "../components/common/Navbar.astro";
 ---
 
@@ -29,7 +28,7 @@ import Navbar from "../components/common/Navbar.astro";
 
         <nav class="nav-list">
           <a class="nav-item" href="/dashboard" data-active={activeNav === "dashboard"}>Overview</a>
-          <a class="nav-item" href="/dashboard/farms" data-active={activeNav === "farms"}>My Farms</a>
+          <a class="nav-item" href="/dashboard" data-active={activeNav === "farms"}>My Farms</a>
           <a class="nav-item" href="/crops" data-active={activeNav === "crops"}>Crop Advisory</a>
           <a class="nav-item" href="/weather" data-active={activeNav === "weather"}>Weather</a>
           <a class="nav-item" href="/marketplace" data-active={activeNav === "marketplace"}>Market Prices</a>
@@ -40,7 +39,6 @@ import Navbar from "../components/common/Navbar.astro";
           </a>
         </nav>
 
-
         <div class="sidebar-footer">
           <div id="user-chip" class="user-chip">Checking session...</div>
           <button id="logout-btn" type="button" class="btn-logout">Sign Out</button>
@@ -48,7 +46,7 @@ import Navbar from "../components/common/Navbar.astro";
       </aside>
 
       <div class="main-wrap">
-        <!-- <header class="topbar">
+        <header class="topbar">
           <div class="topbar-left">
             <button id="menu-btn" type="button" class="menu-btn" aria-label="Toggle menu">Menu</button>
             <h1 class="page-title">{title}</h1>
@@ -57,7 +55,7 @@ import Navbar from "../components/common/Navbar.astro";
             <span>Alerts</span>
             <span id="topbar-unread" class="badge" hidden>0</span>
           </a>
-        </header> -->
+        </header>
 
         <Navbar />
 
@@ -68,12 +66,12 @@ import Navbar from "../components/common/Navbar.astro";
     </div>
 
     <script>
-      import { clearSession, getAccessToken, getStoredUser } from "../../services/auth";
+      import { getAccessToken, getStoredUser, logoutUser } from "../../services/auth";
       import { getNotifications } from "../../services/dashboard";
 
       const token = getAccessToken();
       if (!token) {
-        window.location.href = "/";
+        window.location.href = "/auth/login";
       }
 
       const user = getStoredUser();
@@ -94,9 +92,9 @@ import Navbar from "../components/common/Navbar.astro";
       menuBtn?.addEventListener("click", () => setDrawer(!sidebar?.classList.contains("open")));
       backdrop?.addEventListener("click", () => setDrawer(false));
 
-      document.getElementById("logout-btn")?.addEventListener("click", () => {
-        clearSession();
-        window.location.href = "/";
+      document.getElementById("logout-btn")?.addEventListener("click", async () => {
+        await logoutUser();
+        window.location.href = "/auth/login";
       });
 
       async function refreshUnreadBadge() {

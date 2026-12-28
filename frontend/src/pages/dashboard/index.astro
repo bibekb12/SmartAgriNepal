@@ -181,9 +181,7 @@ import "../../styles/dashboard/index.css";
     if (loc) loadWeather(loc);
   });
 
-  const initialLocation =
-    (user as { farmer_profile?: { district?: string } } | null)?.farmer_profile?.district ||
-    "Lalitpur";
+  const initialLocation = user?.farmer_profile?.district || "Lalitpur";
   locationInput.value = initialLocation;
 
   loadWeather(initialLocation);

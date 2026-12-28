@@ -13,7 +13,7 @@ async function refreshAccessToken(): Promise<string | null> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const res = await fetch(`${API_BASE}/auth/token/refresh/`, {
+        const res = await fetch(`${API_BASE}/accounts/token/refresh/`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ refresh }),
@@ -61,7 +61,7 @@ export async function apiFetch<T>(
     }
     clearSession();
     if (typeof window !== "undefined") {
-      window.location.href = "/";
+      window.location.href = "/login";
     }
   }
 

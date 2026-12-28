@@ -44,7 +44,7 @@ export interface WeatherProxyPayload {
 }
 
 export function getFarms() {
-  return apiFetch<PaginatedResponse<FarmSummary> | FarmSummary[]>("/farms/");
+  return apiFetch<PaginatedResponse<FarmSummary> | FarmSummary[]>("/farmers/");
 }
 
 export function getNotifications(pageSize = 5) {
