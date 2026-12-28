@@ -134,7 +134,7 @@ def get_weather_for_location(location: str) -> dict:
             "source": "openweather",
             "farming_tip": build_farming_tip(record),
         }
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as exc:
+    except (WeatherUpstreamError, urllib.error.URLError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as exc:
         logger.warning("OpenWeather fetch failed for '%s': %s", cleaned, exc)
         if latest_record:
             return {

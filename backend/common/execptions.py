@@ -12,23 +12,23 @@ from rest_framework.views import exception_handler as drf_exception_handler
 logger = logging.getLogger("common.execptions")
 
 
-def _extract_error_code(exc: Exception, reponse: Response | None) -> str:
+def _extract_error_code(exc: Exception, response: Response | None) -> str:
     if isinstance(exc, APIException):
-        code = getattr(exc,"default_code", None)
+        code = getattr(exc, "default_code", None)
         if isinstance(exc.detail, dict) and "code" in exc.detail:
             return str(exc.detail["code"])
-
         if code:
             return str(code).upper()
     if isinstance(exc, Http404):
         return "NOT_FOUND"
-    if isinstance(exc,(DjangoPermissionDenied,)):
+    if isinstance(exc, DjangoPermissionDenied):
         return "PERMISSION_DENIED"
-    if isinstance(exc,DjangoValidationError):
+    if isinstance(exc, DjangoValidationError):
         return "VALIDATION_ERROR"
-    if reponse is not None:
-        return f"HTTP_{Response.status_code}"
+    if response is not None:
+        return f"HTTP_{response.status_code}"
     return "INTERNAL_SERVER_ERROR"
+
 
 def _extract_message(exc: Exception, status_code: int) -> str:
     if status_code >= 500:

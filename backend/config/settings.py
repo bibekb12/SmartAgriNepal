@@ -213,18 +213,6 @@ SPECTACULAR_SETTINGS = {
     "SWAGGER_UI_DIST": "SIDECAR",
 }
 
-CORS_ALLOWED_ORIGINS = [
-    env("FRONTEND_URL"),
-]
-
-CSRF_TRUSTED_ORIGINS = [
-    env("FRONTEND_URL"),
-]
-
-CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:4321"])
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=["http://localhost:4321"])
-
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
@@ -260,3 +248,17 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 OPENWEATHER_API_KEY = env("OPENWEATHER_API_KEY", default="")
 WEATHER_CACHE_TTL_MINUTES = env.int("WEATHER_CACHE_TTL_MINUTES", default=30)
+
+_frontend_url = env("FRONTEND_URL", default="").strip()
+_cors_origins = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:4321"])
+_csrf_origins = env.list("CSRF_TRUSTED_ORIGINS", default=["http://localhost:4321"])
+
+if _frontend_url:
+    if _frontend_url not in _cors_origins:
+        _cors_origins.append(_frontend_url)
+    if _frontend_url not in _csrf_origins:
+        _csrf_origins.append(_frontend_url)
+
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOWED_ORIGINS = _cors_origins
+CSRF_TRUSTED_ORIGINS = _csrf_origins

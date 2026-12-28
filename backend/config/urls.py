@@ -33,7 +33,7 @@ urlpatterns = [
 # Application API URLs
 
     path("api/accounts/", include("apps.accounts.urls")),
-    path("api/farmers/", include("apps.farmers.urls")),
+    path("api/farms/", include("apps.farmers.urls")),
     path("api/crops/", include("apps.crops.urls")),
     path("api/weather/", include("apps.weather.urls")),
     path("api/marketplace/", include("apps.marketplace.urls")),
