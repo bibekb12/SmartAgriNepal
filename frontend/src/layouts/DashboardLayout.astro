@@ -7,7 +7,6 @@ interface Props {
 const { title, activeNav = "dashboard" } = Astro.props;
 
 import "../styles/dashboard/dashboardLayout.css";
-import Navbar from "../components/common/Navbar.astro";
 ---
 
 <!doctype html>
@@ -18,6 +17,7 @@ import Navbar from "../components/common/Navbar.astro";
     <title>{title} — SmartAgri Nepal</title>
   </head>
   <body>
+
     <div id="shell-backdrop" class="backdrop"></div>
     <div class="shell">
       <aside id="sidebar" class="sidebar" aria-label="Sidebar navigation">
@@ -28,7 +28,7 @@ import Navbar from "../components/common/Navbar.astro";
 
         <nav class="nav-list">
           <a class="nav-item" href="/dashboard" data-active={activeNav === "dashboard"}>Overview</a>
-          <a class="nav-item" href="/dashboard" data-active={activeNav === "farms"}>My Farms</a>
+          <a class="nav-item" href="/dashboard/farms" data-active={activeNav === "farms"}>My Farms</a>
           <a class="nav-item" href="/crops" data-active={activeNav === "crops"}>Crop Advisory</a>
           <a class="nav-item" href="/weather" data-active={activeNav === "weather"}>Weather</a>
           <a class="nav-item" href="/marketplace" data-active={activeNav === "marketplace"}>Market Prices</a>
@@ -56,8 +56,6 @@ import Navbar from "../components/common/Navbar.astro";
             <span id="topbar-unread" class="badge" hidden>0</span>
           </a>
         </header>
-
-        <Navbar />
 
         <main class="content">
           <slot />

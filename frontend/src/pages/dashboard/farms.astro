@@ -1,0 +1,231 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+import "../../styles/dashboard/farms.css";
+---
+
+<DashboardLayout title="My Farms" activeNav="farms">
+  <section class="two-col">
+    <article class="card">
+      <h2>Add Farm</h2>
+      <form id="farm-form" class="form-grid">
+        <div id="farm-msg" class="alert" hidden></div>
+
+        <div class="field">
+          <label for="farm-name">Farm name</label>
+          <input id="farm-name" type="text" placeholder="e.g., Khumaltar Plot A" required />
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="farm-district">District</label>
+            <input id="farm-district" type="text" placeholder="e.g., Lalitpur" required />
+          </div>
+          <div class="field">
+            <label for="farm-municipality">Municipality</label>
+            <input id="farm-municipality" type="text" placeholder="e.g., Godawari" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="farm-area">Area (ha)</label>
+            <input id="farm-area" type="number" step="0.01" min="0.01" placeholder="1.25" />
+          </div>
+          <div class="field">
+            <label for="farm-ph">Soil pH</label>
+            <input id="farm-ph" type="number" step="0.1" min="0" max="14" placeholder="6.5" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="farm-soil">Soil type</label>
+          <input id="farm-soil" type="text" placeholder="e.g., Loam, Clay Loam" />
+        </div>
+
+        <div class="field">
+          <label for="farm-notes">Notes</label>
+          <textarea id="farm-notes" rows="2" placeholder="Slope, drainage, or crop rotation notes..."></textarea>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="farm-irrigation" type="checkbox" />
+          <span>Irrigation available</span>
+        </label>
+
+        <button id="farm-submit" type="submit" class="btn-primary">Save Farm</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>Registered Farms</h2>
+        <form id="farm-filter" class="filter-row">
+          <input id="filter-q" type="search" placeholder="Search name..." aria-label="Search farms" />
+          <input id="filter-district" type="text" placeholder="District" aria-label="Filter district" />
+          <button type="submit" class="btn-secondary">Filter</button>
+        </form>
+      </div>
+      <div id="farms-table" class="muted">Loading farms...</div>
+    </article>
+  </section>
+</DashboardLayout>
+
+<script>
+  import type { ApiErrorShape } from "../../../services/auth";
+  import {
+    createFarm,
+    deleteFarm,
+    listFarms,
+    updateFarm,
+    type FarmRecord,
+  } from "../../../services/farms";
+
+  const form = document.getElementById("farm-form") as HTMLFormElement;
+  const submitBtn = document.getElementById("farm-submit") as HTMLButtonElement;
+  const msg = document.getElementById("farm-msg") as HTMLDivElement;
+  const filterForm = document.getElementById("farm-filter") as HTMLFormElement;
+  const filterQ = document.getElementById("filter-q") as HTMLInputElement;
+  const filterDistrict = document.getElementById("filter-district") as HTMLInputElement;
+  const tableEl = document.getElementById("farms-table") as HTMLDivElement;
+
+  function showMsg(text: string, isError = false) {
+    msg.textContent = text;
+    msg.className = `alert ${isError ? "alert-error" : "alert-ok"}`;
+    msg.hidden = false;
+  }
+
+  function renderFarms(farms: FarmRecord[]) {
+    if (!farms.length) {
+      tableEl.innerHTML = `<p class="muted">No farms registered yet.</p>`;
+      return;
+    }
+
+    tableEl.innerHTML = `
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>District</th>
+              <th>Soil</th>
+              <th>pH</th>
+              <th>Area (ha)</th>
+              <th>Irrigation</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${farms
+              .map(
+                (f) => `
+                  <tr>
+                    <td>
+                      <strong>${f.name}</strong>
+                      ${f.municipality ? `<div class="sub">${f.municipality}</div>` : ""}
+                    </td>
+                    <td>${f.district || "—"}</td>
+                    <td>${f.soil_type || "—"}</td>
+                    <td class="num">${f.soil_ph ?? "—"}</td>
+                    <td class="num">${f.area_hectares ?? "—"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn-toggle ${f.irrigation ? "on" : ""}"
+                        data-toggle-id="${f.id}"
+                        data-next="${f.irrigation ? "false" : "true"}"
+                      >
+                        ${f.irrigation ? "Yes" : "No"}
+                      </button>
+                    </td>
+                    <td>
+                      <button type="button" class="btn-del" data-del="${f.id}">Delete</button>
+                    </td>
+                  </tr>
+                `
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    tableEl.querySelectorAll<HTMLButtonElement>("[data-toggle-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = Number(btn.dataset.toggleId);
+        const next = btn.dataset.next === "true";
+        try {
+          await updateFarm(id, { irrigation: next });
+          await loadFarms();
+        } catch (err) {
+          const apiErr = (err || {}) as ApiErrorShape;
+          showMsg(apiErr.message || "Could not update irrigation.", true);
+        }
+      });
+    });
+
+    tableEl.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = Number(btn.dataset.del);
+        try {
+          await deleteFarm(id);
+          await loadFarms();
+        } catch (err) {
+          const apiErr = (err || {}) as ApiErrorShape;
+          showMsg(apiErr.message || "Could not delete farm.", true);
+        }
+      });
+    });
+  }
+
+  async function loadFarms() {
+    try {
+      const farms = await listFarms({
+        q: filterQ.value,
+        district: filterDistrict.value,
+      });
+      renderFarms(farms);
+    } catch {
+      tableEl.innerHTML = `<p class="muted">Could not load farms.</p>`;
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    msg.hidden = true;
+
+    const areaVal = (document.getElementById("farm-area") as HTMLInputElement).value.trim();
+    const phVal = (document.getElementById("farm-ph") as HTMLInputElement).value.trim();
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Saving...";
+
+    try {
+      await createFarm({
+        name: (document.getElementById("farm-name") as HTMLInputElement).value.trim(),
+        district: (document.getElementById("farm-district") as HTMLInputElement).value.trim(),
+        municipality: (document.getElementById("farm-municipality") as HTMLInputElement).value.trim(),
+        area_hectares: areaVal || null,
+        soil_ph: phVal || null,
+        soil_type: (document.getElementById("farm-soil") as HTMLInputElement).value.trim(),
+        irrigation: (document.getElementById("farm-irrigation") as HTMLInputElement).checked,
+        notes: (document.getElementById("farm-notes") as HTMLTextAreaElement).value.trim(),
+      });
+      showMsg("Farm saved.");
+      form.reset();
+      await loadFarms();
+    } catch (err) {
+      const apiErr = (err || {}) as ApiErrorShape;
+      showMsg(apiErr.message || "Could not save farm.", true);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Save Farm";
+    }
+  });
+
+  filterForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadFarms();
+  });
+
+  loadFarms();
+</script>

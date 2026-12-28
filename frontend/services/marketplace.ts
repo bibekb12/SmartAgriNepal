@@ -1,6 +1,5 @@
 // frontend/services/marketplace.ts
 import { apiFetch } from "./api";
-import { getAccessToken } from "./auth";
 
 const API_BASE =
   (import.meta.env.PUBLIC_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ||
@@ -78,21 +77,10 @@ export async function uploadMarketPricesCSV(file: File): Promise<CSVImportSummar
   const formData = new FormData();
   formData.append("file", file);
 
-  const headers: Record<string, string> = {};
-  const token = getAccessToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(`${API_BASE}/marketplace/market-prices/import/`, {
+  return apiFetch<CSVImportSummary>("/marketplace/market-prices/import/", {
     method: "POST",
-    headers,
     body: formData,
   });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw data;
-  }
-  return data as CSVImportSummary;
 }
 
 export async function createMarketPrice(payload: {

@@ -1,12 +1,4 @@
 ---
-const links = [
-  { name: "Home", href: "/" },
-  { name: "Crops", href: "/crops" },
-  { name: "Weather", href: "/weather" },
-  { name: "Marketplace", href: "/marketplace" },
-  { name: "Community", href: "/community" },
-  { name: "Alert", href: "/notifications" },
-];
 
 import "../../styles/global.css";
 ---
@@ -16,17 +8,6 @@ import "../../styles/global.css";
     <a href="/" class="text-2xl font-bold text-green-700">
       SmartAgri<span class="text-gray-800">Nepal</span>
     </a>
-
-    <div id="logged-link" class="hidden items-center gap-7" hidden>
-      {links.map((link) => (
-        <a
-          href={link.href}
-          class="text-sm font-medium text-gray-600 hover:text-green-700"
-        >
-          {link.name}
-        </a>
-      ))}
-    </div>
 
     <div class="flex items-center gap-3">
       <a

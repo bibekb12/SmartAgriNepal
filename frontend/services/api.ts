@@ -61,7 +61,7 @@ export async function apiFetch<T>(
     }
     clearSession();
     if (typeof window !== "undefined") {
-      window.location.href = "/login";
+      window.location.href = "/auth/login";
     }
   }
 
