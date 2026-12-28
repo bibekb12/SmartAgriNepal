@@ -1,0 +1,227 @@
+---
+import AuthLayout from "../../layouts/AuthLayout.astro";
+import "../../styles/auth/register.css";
+import { accountRoles } from "../../../services/auth";
+---
+
+<AuthLayout
+  title="Create Account"
+  subtitle="Join as a farmer for crop & weather advisory, or as a verified agricultural expert."
+>
+  <form id="register-form" class="auth-form" novalidate>
+    <div id="form-error" class="alert alert-error" role="alert" hidden></div>
+    <div id="expert-note" class="alert alert-warn" hidden>
+      Expert accounts start unverified until an administrator approves your
+      credentials.
+    </div>
+
+    <div class="field">
+      <label for="role">Account role</label>
+      <select id="role" name="role">
+        {accountRoles.map((role) => (
+          <option value={role} selected={role === "farmer"}>
+            {role.charAt(0).toUpperCase() + role.slice(1)}
+          </option>
+        ))}
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="full_name">Full name</label>
+      <input
+        id="full_name"
+        name="full_name"
+        type="text"
+        placeholder="Sita Sharma"
+        required
+      />
+      <small class="field-error" data-error-for="full_name"></small>
+    </div>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input
+        id="username"
+        name="username"
+        type="text"
+        placeholder="sita_farm"
+        required
+      />
+      <small class="field-error" data-error-for="username"></small>
+    </div>
+
+    <div class="field">
+      <label for="email">Email address</label>
+      <input
+        id="email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        placeholder="sita@example.com"
+        required
+      />
+      <small class="field-error" data-error-for="email"></small>
+    </div>
+
+    <div class="field">
+      <label for="phone">Phone (Nepal)</label>
+      <input id="phone" name="phone" type="tel" placeholder="98XXXXXXXX" />
+      <small class="field-error" data-error-for="phone"></small>
+    </div>
+
+    <div id="farmer-fields" class="field">
+      <label for="district">District</label>
+      <input
+        id="district"
+        name="district"
+        type="text"
+        placeholder="e.g., Lalitpur, Chitwan, Kavre"
+      />
+      <small class="field-error" data-error-for="district"></small>
+    </div>
+
+    <div id="expert-fields" class="field" hidden>
+      <label for="specialization">Specialization</label>
+      <input
+        id="specialization"
+        name="specialization"
+        type="text"
+        placeholder="e.g., Soil Science, Plant Pathology"
+      />
+      <small class="field-error" data-error-for="specialization"></small>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        required
+      />
+      <small class="field-error" data-error-for="password"></small>
+    </div>
+
+    <div class="field">
+      <label for="confirm_password">Confirm password</label>
+      <input
+        id="confirm_password"
+        name="confirm_password"
+        type="password"
+        autocomplete="new-password"
+        required
+      />
+      <small class="field-error" data-error-for="confirm_password"></small>
+    </div>
+
+    <button id="submit-btn" type="submit" class="btn-primary">
+      Create Account
+    </button>
+  </form>
+
+  <p class="auth-footer">
+    Already have an account? <a href="/auth/login">Sign in</a>
+  </p>
+</AuthLayout>
+
+<script>
+  import {
+    loginUser,
+    redirectPathForRole,
+    registerUser,
+    type ApiErrorShape,
+    type RegisterPayload,
+  } from "../../../services/auth";
+
+  const form = document.getElementById("register-form") as HTMLFormElement;
+  const roleSelect = document.getElementById("role") as HTMLSelectElement;
+  const farmerFields = document.getElementById(
+    "farmer-fields",
+  ) as HTMLDivElement;
+  const expertFields = document.getElementById(
+    "expert-fields",
+  ) as HTMLDivElement;
+  const expertNote = document.getElementById("expert-note") as HTMLDivElement;
+  const formError = document.getElementById("form-error") as HTMLDivElement;
+  const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement;
+
+  function syncRoleFields() {
+    const role = roleSelect.value;
+    farmerFields.hidden = role !== "farmer";
+    expertFields.hidden = role !== "expert";
+    expertNote.hidden = role !== "expert";
+  }
+
+  roleSelect.addEventListener("change", syncRoleFields);
+  syncRoleFields();
+
+  function clearErrors() {
+    formError.hidden = true;
+    formError.textContent = "";
+    form.querySelectorAll<HTMLElement>(".field-error").forEach((el) => {
+      el.textContent = "";
+    });
+  }
+
+  function showApiErrors(err: ApiErrorShape) {
+    clearErrors();
+    const details = err?.details;
+    if (details && typeof details === "object" && !Array.isArray(details)) {
+      for (const [field, messages] of Object.entries(details)) {
+        const target = form.querySelector<HTMLElement>(
+          `[data-error-for="${field}"]`,
+        );
+        if (target) {
+          target.textContent = Array.isArray(messages)
+            ? messages.join(" ")
+            : String(messages);
+        }
+      }
+    }
+    formError.textContent =
+      err?.message || "Could not create account. Please check your details.";
+    formError.hidden = false;
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearErrors();
+
+    const fd = new FormData(form);
+    const password = String(fd.get("password") || "");
+    const confirmPassword = String(fd.get("confirm_password") || "");
+
+    if (password !== confirmPassword) {
+      const target = form.querySelector<HTMLElement>(
+        '[data-error-for="confirm_password"]',
+      );
+      if (target) target.textContent = "Passwords do not match.";
+      return;
+    }
+
+    const payload: RegisterPayload = {
+      role: String(fd.get("role") || "farmer") as RegisterPayload["role"],
+      full_name: String(fd.get("full_name") || "").trim(),
+      username: String(fd.get("username") || "").trim(),
+      email: String(fd.get("email") || "").trim(),
+      phone: String(fd.get("phone") || "").trim() || undefined,
+      district: String(fd.get("district") || "").trim() || undefined,
+      password,
+    };
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating account...";
+
+    try {
+      await registerUser(payload);
+      const user = await loginUser(payload.email, payload.password);
+      window.location.href = redirectPathForRole(user.role);
+    } catch (error) {
+      showApiErrors((error || {}) as ApiErrorShape);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Create Account";
+    }
+  });
+</script>

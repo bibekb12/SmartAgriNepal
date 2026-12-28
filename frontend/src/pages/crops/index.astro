@@ -1,0 +1,483 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Crop Advisory" activeNav="crops">
+  <section class="two-col">
+    <article class="card">
+      <h2>Soil & Season Recommendation Wizard</h2>
+      <p class="muted">
+        Score active crops against your soil type, pH, season, and irrigation setup.
+      </p>
+
+      <form id="rec-form" class="form-grid">
+        <div id="rec-error" class="alert-error" role="alert" hidden></div>
+
+        <div class="field">
+          <label for="soil_type">Soil type</label>
+          <input
+            id="soil_type"
+            name="soil_type"
+            type="text"
+            placeholder="e.g., Loam, Clay Loam, Sandy"
+            required
+          />
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="soil_ph">Soil pH (0–14)</label>
+            <input
+              id="soil_ph"
+              name="soil_ph"
+              type="number"
+              step="0.1"
+              min="0"
+              max="14"
+              value="6.5"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="season">Season</label>
+            <select id="season" name="season">
+              <option value="spring">Spring</option>
+              <option value="monsoon" selected>Monsoon</option>
+              <option value="autumn">Autumn</option>
+              <option value="winter">Winter</option>
+              <option value="year_round">Year-Round</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="irrigation" name="irrigation" type="checkbox" />
+          <span>Irrigation available</span>
+        </label>
+
+        <button id="rec-submit" type="submit" class="btn-primary">
+          Get Recommendations
+        </button>
+      </form>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>Recommended Matches</h2>
+        <span id="rec-count" class="pill">0 results</span>
+      </div>
+      <div id="rec-results" class="muted">
+        Submit the wizard to generate scored crop recommendations.
+      </div>
+    </article>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Crop Catalog</h2>
+      <form id="filter-form" class="filters">
+        <input id="filter-q" type="search" placeholder="Search crop..." aria-label="Search crop" />
+        <select id="filter-season" aria-label="Filter by season">
+          <option value="">All seasons</option>
+          <option value="spring">Spring</option>
+          <option value="monsoon">Monsoon</option>
+          <option value="autumn">Autumn</option>
+          <option value="winter">Winter</option>
+          <option value="year_round">Year-Round</option>
+        </select>
+        <button type="submit" class="btn-secondary">Filter</button>
+      </form>
+    </div>
+    <div id="catalog-grid" class="crop-grid">
+      <p class="muted">Loading crops...</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Recommendation History</h2>
+    </div>
+    <div id="history-body" class="muted">Loading history...</div>
+  </section>
+</DashboardLayout>
+
+<script>
+  import type { ApiErrorShape } from "../../../services/auth";
+  import {
+    createCropRecommendation,
+    getCrops,
+    getRecommendationHistory,
+    type CropItem,
+    type CropRecommendationItem,
+  } from "../../../services/crops";
+
+  const recForm = document.getElementById("rec-form") as HTMLFormElement;
+  const recError = document.getElementById("rec-error") as HTMLDivElement;
+  const recSubmit = document.getElementById("rec-submit") as HTMLButtonElement;
+  const recResults = document.getElementById("rec-results") as HTMLDivElement;
+  const recCount = document.getElementById("rec-count") as HTMLSpanElement;
+
+  const filterForm = document.getElementById("filter-form") as HTMLFormElement;
+  const filterQ = document.getElementById("filter-q") as HTMLInputElement;
+  const filterSeason = document.getElementById("filter-season") as HTMLSelectElement;
+  const catalogGrid = document.getElementById("catalog-grid") as HTMLDivElement;
+  const historyBody = document.getElementById("history-body") as HTMLDivElement;
+
+  function renderRecommendations(items: CropRecommendationItem[]) {
+    recCount.textContent = `${items.length} result${items.length === 1 ? "" : "s"}`;
+    if (!items.length) {
+      recResults.innerHTML = `<p class="muted">No matching crops found for those inputs.</p>`;
+      return;
+    }
+    recResults.innerHTML = `
+      <ul class="rec-list">
+        ${items
+          .map(
+            (r) => `
+              <li class="rec-item">
+                <div>
+                  <strong>${r.crop_name}</strong>
+                  <p class="muted">${r.reason || "Rule match"}</p>
+                </div>
+                <span class="score">${Number(r.match_score).toFixed(0)}%</span>
+              </li>
+            `
+          )
+          .join("")}
+      </ul>
+    `;
+  }
+
+  function renderCatalog(crops: CropItem[]) {
+    if (!crops.length) {
+      catalogGrid.innerHTML = `<p class="muted">No crops match the current filter.</p>`;
+      return;
+    }
+    catalogGrid.innerHTML = crops
+      .map(
+        (c) => `
+          <article class="crop-card">
+            <div class="crop-top">
+              <strong>${c.name}</strong>
+              <span class="pill">${c.season.replace("_", " ")}</span>
+            </div>
+            <p class="muted">${c.description || "No description provided."}</p>
+            <div class="crop-meta">
+              <span>${c.category || "General"}</span>
+              <span>${c.harvest_days ? `${c.harvest_days} days` : "Variable harvest"}</span>
+            </div>
+          </article>
+        `
+      )
+      .join("");
+  }
+
+  function renderHistory(rows: CropRecommendationItem[]) {
+    if (!rows.length) {
+      historyBody.innerHTML = `<p class="muted">No past recommendation runs yet.</p>`;
+      return;
+    }
+    historyBody.innerHTML = `
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Crop</th>
+            <th>Soil</th>
+            <th>pH</th>
+            <th>Season</th>
+            <th>Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows
+            .slice(0, 10)
+            .map(
+              (row) => `
+                <tr>
+                  <td>${row.crop_name}</td>
+                  <td>${row.soil_type}</td>
+                  <td class="num">${row.soil_ph}</td>
+                  <td>${row.season}</td>
+                  <td class="num">${Number(row.match_score).toFixed(0)}%</td>
+                </tr>
+              `
+            )
+            .join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  async function loadCatalog() {
+    try {
+      const crops = await getCrops({
+        q: filterQ.value,
+        season: filterSeason.value,
+      });
+      renderCatalog(crops);
+    } catch {
+      catalogGrid.innerHTML = `<p class="muted">Could not load crop catalog.</p>`;
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const rows = await getRecommendationHistory();
+      renderHistory(rows);
+    } catch {
+      historyBody.innerHTML = `<p class="muted">Sign in to view your recommendation history.</p>`;
+    }
+  }
+
+  recForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    recError.hidden = true;
+    recError.textContent = "";
+
+    const fd = new FormData(recForm);
+    const soilType = String(fd.get("soil_type") || "").trim();
+    const soilPh = Number(fd.get("soil_ph"));
+    const season = String(fd.get("season") || "monsoon") as CropItem["season"];
+    const irrigation = (document.getElementById("irrigation") as HTMLInputElement).checked;
+
+    if (!soilType || Number.isNaN(soilPh) || soilPh < 0 || soilPh > 14) {
+      recError.textContent = "Enter a valid soil type and pH between 0 and 14.";
+      recError.hidden = false;
+      return;
+    }
+
+    recSubmit.disabled = true;
+    recSubmit.textContent = "Scoring...";
+
+    try {
+      const recs = await createCropRecommendation({
+        soil_type: soilType,
+        soil_ph: soilPh,
+        season,
+        irrigation,
+      });
+      renderRecommendations(recs);
+      await loadHistory();
+    } catch (err) {
+      const apiErr = (err || {}) as ApiErrorShape;
+      recError.textContent = apiErr.message || "Could not generate recommendations.";
+      recError.hidden = false;
+    } finally {
+      recSubmit.disabled = false;
+      recSubmit.textContent = "Get Recommendations";
+    }
+  });
+
+  filterForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadCatalog();
+  });
+
+  loadCatalog();
+  loadHistory();
+</script>
+
+<style>
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+    margin-bottom: 1rem;
+  }
+
+  .card h2 {
+    margin: 0 0 0.35rem;
+    font-size: 1.02rem;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+    flex-wrap: wrap;
+  }
+
+  .form-grid {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  label {
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  input,
+  select {
+    padding: 0.58rem 0.72rem;
+    border: 1px solid #cbd5cf;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    background: #fff;
+  }
+
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .filters {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 0.7rem 0.95rem;
+  }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--primary);
+    border: 1px solid var(--border);
+    padding: 0.55rem 0.85rem;
+  }
+
+  .pill,
+  .score {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    text-transform: capitalize;
+  }
+
+  .score {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rec-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .rec-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: 8px;
+    background: var(--bg);
+  }
+
+  .rec-item p {
+    margin: 0.2rem 0 0;
+    font-size: 0.84rem;
+  }
+
+  .crop-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 0.85rem;
+  }
+
+  .crop-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.9rem;
+    background: var(--bg);
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .crop-top,
+  .crop-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .crop-card p {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  .table th,
+  .table td {
+    text-align: left;
+    padding: 0.55rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .alert-error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+  }
+
+  @media (max-width: 860px) {
+    .two-col,
+    .row-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

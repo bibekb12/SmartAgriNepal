@@ -1,0 +1,229 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Expert Consultation Queue" activeNav="community">
+  <div id="pending-banner" class="banner" hidden>
+    Your expert profile is pending administrator verification. You can read queries, but answering is disabled until approved.
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Open & Pending Farmer Queries</h2>
+      <a class="btn-secondary" href="/community">Full Community Feed</a>
+    </div>
+    <div id="queue-list" class="stack">
+      <p class="muted">Loading queue...</p>
+    </div>
+  </section>
+</DashboardLayout>
+
+<script>
+  import { apiFetch } from "../../../services/api";
+  import { getStoredUser, type ApiErrorShape } from "../../../services/auth";
+  import type { PaginatedResponse } from "../../../services/dashboard";
+
+  interface QueryItem {
+    id: number;
+    title: string;
+    description: string;
+    district: string;
+    farmer_email: string;
+    status: string;
+    answers_count: number;
+  }
+
+  const user = getStoredUser();
+  const pendingBanner = document.getElementById("pending-banner") as HTMLDivElement;
+  const queueList = document.getElementById("queue-list") as HTMLDivElement;
+
+  if (user && user.role === "expert" && !user.is_verified_expert) {
+    pendingBanner.hidden = false;
+  }
+
+  const canReply = Boolean(user && (user.role === "admin" || (user.role === "expert" && user.is_verified_expert)));
+
+  async function loadQueue() {
+    try {
+      const data = await apiFetch<PaginatedResponse<QueryItem> | QueryItem[]>(
+        "/community/queries/?status=open"
+      );
+      const items = Array.isArray(data) ? data : data.results || [];
+      if (!items.length) {
+        queueList.innerHTML = `<p class="muted">No open queries right now.</p>`;
+        return;
+      }
+
+      queueList.innerHTML = items
+        .map(
+          (q) => `
+            <article class="q-card">
+              <div class="q-head">
+                <strong>#${q.id} ${q.title}</strong>
+                <span class="pill">${q.district || "Nepal"}</span>
+              </div>
+              <p class="q-desc">${q.description}</p>
+              <div class="q-meta">Asked by ${q.farmer_email} · ${q.answers_count} answers</div>
+              ${
+                canReply
+                  ? `
+                    <form class="reply-form" data-id="${q.id}">
+                      <textarea rows="2" placeholder="Write actionable agronomic guidance..." required></textarea>
+                      <button type="submit" class="btn-primary">Submit Answer</button>
+                    </form>
+                    <div class="reply-err" hidden></div>
+                  `
+                  : ""
+              }
+            </article>
+          `
+        )
+        .join("");
+
+      queueList.querySelectorAll<HTMLFormElement>(".reply-form").forEach((rf) => {
+        rf.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const qid = Number(rf.dataset.id);
+          const ta = rf.querySelector("textarea") as HTMLTextAreaElement;
+          const errEl = rf.nextElementSibling as HTMLDivElement;
+          errEl.hidden = true;
+          try {
+            await apiFetch(`/community/queries/${qid}/answers/`, {
+              method: "POST",
+              body: JSON.stringify({ body: ta.value.trim() }),
+            });
+            await loadQueue();
+          } catch (err) {
+            const apiErr = (err || {}) as ApiErrorShape;
+            errEl.textContent = apiErr.message || "Could not post answer.";
+            errEl.hidden = false;
+          }
+        });
+      });
+    } catch {
+      queueList.innerHTML = `<p class="muted">Could not load consultation queue.</p>`;
+    }
+  }
+
+  loadQueue();
+</script>
+
+<style>
+  .banner {
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    border: 1px solid #fde68a;
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .card h2 {
+    margin: 0;
+    font-size: 1.02rem;
+  }
+
+  .stack {
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .q-card {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 0.95rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .q-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .q-desc {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+
+  .q-meta {
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .pill {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+  }
+
+  .reply-form {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.25rem;
+  }
+
+  textarea {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #cbd5cf;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.9rem;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.86rem;
+    text-decoration: none;
+  }
+
+  .btn-primary {
+    justify-self: start;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 0.55rem 0.9rem;
+  }
+
+  .btn-secondary {
+    background: var(--primary-soft);
+    color: var(--primary);
+    padding: 0.45rem 0.75rem;
+  }
+
+  .reply-err {
+    color: #b91c1c;
+    font-size: 0.84rem;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+</style>

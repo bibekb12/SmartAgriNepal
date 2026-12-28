@@ -1,0 +1,121 @@
+---
+interface Props {
+  title: string;
+  activeNav?: "dashboard" | "farms" | "crops" | "weather" | "marketplace" | "community" | "notifications";
+}
+
+const { title, activeNav = "dashboard" } = Astro.props;
+
+import "../styles/dashboard/dashboardLayout.css";
+
+import Navbar from "../components/common/Navbar.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title} — SmartAgri Nepal</title>
+  </head>
+  <body>
+    <div id="shell-backdrop" class="backdrop"></div>
+    <div class="shell">
+      <aside id="sidebar" class="sidebar" aria-label="Sidebar navigation">
+        <a class="brand" href="/dashboard">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>SmartAgri Nepal</span>
+        </a>
+
+        <nav class="nav-list">
+          <a class="nav-item" href="/dashboard" data-active={activeNav === "dashboard"}>Overview</a>
+          <a class="nav-item" href="/dashboard/farms" data-active={activeNav === "farms"}>My Farms</a>
+          <a class="nav-item" href="/crops" data-active={activeNav === "crops"}>Crop Advisory</a>
+          <a class="nav-item" href="/weather" data-active={activeNav === "weather"}>Weather</a>
+          <a class="nav-item" href="/marketplace" data-active={activeNav === "marketplace"}>Market Prices</a>
+          <a class="nav-item" href="/community" data-active={activeNav === "community"}>Consultations</a>
+          <a class="nav-item" href="/notifications" data-active={activeNav === "notifications"}>
+            <span>Notifications</span>
+            <span id="sidebar-unread" class="badge" hidden>0</span>
+          </a>
+        </nav>
+
+
+        <div class="sidebar-footer">
+          <div id="user-chip" class="user-chip">Checking session...</div>
+          <button id="logout-btn" type="button" class="btn-logout">Sign Out</button>
+        </div>
+      </aside>
+
+      <div class="main-wrap">
+        <!-- <header class="topbar">
+          <div class="topbar-left">
+            <button id="menu-btn" type="button" class="menu-btn" aria-label="Toggle menu">Menu</button>
+            <h1 class="page-title">{title}</h1>
+          </div>
+          <a class="bell-link" href="/notifications">
+            <span>Alerts</span>
+            <span id="topbar-unread" class="badge" hidden>0</span>
+          </a>
+        </header> -->
+
+        <Navbar />
+
+        <main class="content">
+          <slot />
+        </main>
+      </div>
+    </div>
+
+    <script>
+      import { clearSession, getAccessToken, getStoredUser } from "../../services/auth";
+      import { getNotifications } from "../../services/dashboard";
+
+      const token = getAccessToken();
+      if (!token) {
+        window.location.href = "/";
+      }
+
+      const user = getStoredUser();
+      const userChip = document.getElementById("user-chip");
+      if (userChip && user) {
+        userChip.textContent = `${user.email} · ${user.role.toUpperCase()}`;
+      }
+
+      const sidebar = document.getElementById("sidebar");
+      const backdrop = document.getElementById("shell-backdrop");
+      const menuBtn = document.getElementById("menu-btn");
+
+      function setDrawer(open: boolean) {
+        sidebar?.classList.toggle("open", open);
+        backdrop?.classList.toggle("open", open);
+      }
+
+      menuBtn?.addEventListener("click", () => setDrawer(!sidebar?.classList.contains("open")));
+      backdrop?.addEventListener("click", () => setDrawer(false));
+
+      document.getElementById("logout-btn")?.addEventListener("click", () => {
+        clearSession();
+        window.location.href = "/";
+      });
+
+      async function refreshUnreadBadge() {
+        try {
+          const data = await getNotifications(1);
+          const count = data.unread_count ?? 0;
+          for (const id of ["sidebar-unread", "topbar-unread"]) {
+            const el = document.getElementById(id);
+            if (el) {
+              el.textContent = String(count);
+              el.hidden = count === 0;
+            }
+          }
+        } catch {
+          // Ignore transient badge errors
+        }
+      }
+
+      if (token) refreshUnreadBadge();
+    </script>
+  </body>
+</html>

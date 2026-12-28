@@ -1,0 +1,118 @@
+---
+import AuthLayout from "../../layouts/AuthLayout.astro";
+import "../../styles/auth/login.css";
+---
+
+<AuthLayout
+  title="Sign In"
+  subtitle="Access your farms, crop advisory history, market prices, and expert consultations."
+>
+  <form id="login-form" class="auth-form" novalidate>
+    <div id="form-error" class="alert alert-error" role="alert" hidden></div>
+
+    <div class="field">
+      <label for="email">Email address</label>
+      <input
+        id="email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        placeholder="farmer@example.com"
+        required
+      />
+      <small class="field-error" data-error-for="email"></small>
+    </div>
+
+    <div class="field">
+      <div class="label-row">
+        <label for="password">Password</label>
+        <button type="button" id="toggle-password" class="link-btn" aria-pressed="false">
+          Show
+        </button>
+      </div>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        placeholder="Enter your password"
+        required
+      />
+      <small class="field-error" data-error-for="password"></small>
+    </div>
+
+    <button id="submit-btn" type="submit" class="btn-primary">Sign In</button>
+  </form>
+
+  <p class="auth-footer">
+    New to SmartAgri Nepal? <a href="/auth/register">Create an account</a>
+  </p>
+</AuthLayout>
+
+<script>
+  import { loginUser, redirectPathForRole, type ApiErrorShape } from "../../../services/auth";
+
+  const form = document.getElementById("login-form") as HTMLFormElement;
+  const emailInput = document.getElementById("email") as HTMLInputElement;
+  const passwordInput = document.getElementById("password") as HTMLInputElement;
+  const toggleBtn = document.getElementById("toggle-password") as HTMLButtonElement;
+  const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement;
+  const formError = document.getElementById("form-error") as HTMLDivElement;
+
+  toggleBtn.addEventListener("click", () => {
+    const isPassword = passwordInput.type === "password";
+    passwordInput.type = isPassword ? "text" : "password";
+    toggleBtn.textContent = isPassword ? "Hide" : "Show";
+    toggleBtn.setAttribute("aria-pressed", String(isPassword));
+  });
+
+  function clearErrors() {
+    formError.hidden = true;
+    formError.textContent = "";
+    form.querySelectorAll<HTMLElement>(".field-error").forEach((el) => {
+      el.textContent = "";
+    });
+  }
+
+  function showApiErrors(err: ApiErrorShape) {
+    clearErrors();
+    const details = err?.details;
+    if (details && typeof details === "object" && !Array.isArray(details)) {
+      for (const [field, messages] of Object.entries(details)) {
+        const target = form.querySelector<HTMLElement>(`[data-error-for="${field}"]`);
+        if (target) {
+          target.textContent = Array.isArray(messages) ? messages.join(" ") : String(messages);
+        }
+      }
+    }
+    formError.textContent = err?.message || "Invalid email or password.";
+    formError.hidden = false;
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearErrors();
+
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+
+    if (!email || !password) {
+      formError.textContent = "Please enter both your email and password.";
+      formError.hidden = false;
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Signing in...";
+
+    try {
+      const user = await loginUser(email, password);
+      window.location.href = redirectPathForRole(user.role);
+    } catch (error) {
+      showApiErrors((error || {}) as ApiErrorShape);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Sign In";
+    }
+  });
+</script>

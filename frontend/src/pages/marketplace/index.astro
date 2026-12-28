@@ -1,0 +1,399 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Market Prices" activeNav="marketplace">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Daily Wholesale & Retail Rates</h2>
+        <p class="muted">Filter by district, market, or crop name, or export to CSV.</p>
+      </div>
+      <a id="export-btn" class="btn-secondary" href="#" download="market_prices.csv">
+        Export CSV
+      </a>
+    </div>
+
+    <form id="filter-form" class="filters">
+      <input id="filter-q" type="search" placeholder="Search crop (e.g., Tomato)" aria-label="Search crop" />
+      <input id="filter-district" type="text" placeholder="District (e.g., Kathmandu)" aria-label="District" />
+      <select id="filter-market" aria-label="Market">
+        <option value="">All markets</option>
+      </select>
+      <button type="submit" class="btn-primary">Apply Filters</button>
+    </form>
+
+    <div id="prices-body" class="table-wrap">
+      <p class="muted">Loading market prices...</p>
+    </div>
+  </section>
+
+  <section id="admin-panel" class="two-col" hidden>
+    <article class="card">
+      <h2>Add / Update Price (Admin)</h2>
+      <form id="price-form" class="form-grid">
+        <div id="price-msg" class="alert" hidden></div>
+
+        <div class="field">
+          <label for="price-market">Market</label>
+          <select id="price-market" required></select>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="price-crop-id">Crop ID</label>
+            <input id="price-crop-id" type="number" min="1" placeholder="e.g., 1" required />
+          </div>
+
+          <div class="field">
+            <label for="price-unit">Unit</label>
+            <select id="price-unit">
+              <option value="kg">Per kg</option>
+              <option value="quintal">Per quintal</option>
+              <option value="dozen">Per dozen</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="price-amount">Price (NPR)</label>
+          <input id="price-amount" type="number" step="0.01" min="0.01" placeholder="85.00" required />
+        </div>
+
+        <button type="submit" class="btn-primary">Save Price</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Bulk CSV Import (Admin)</h2>
+      <p class="muted">
+        Columns: <code>market_name, district, crop_name, unit, price_per_unit</code>
+      </p>
+      <form id="csv-form" class="form-grid">
+        <div id="csv-msg" class="alert" hidden></div>
+        <div class="field">
+          <label for="csv-file">CSV File</label>
+          <input id="csv-file" type="file" accept=".csv,text/csv" required />
+        </div>
+        <button type="submit" class="btn-secondary">Upload & Upsert</button>
+      </form>
+    </article>
+  </section>
+</DashboardLayout>
+
+<script>
+  import type { ApiErrorShape } from "../../../services/auth";
+  import { getStoredUser } from "../../../services/auth";
+  import {
+    createMarketPrice,
+    getMarketPrices,
+    getMarketPricesExportUrl,
+    getMarkets,
+    uploadMarketPricesCSV,
+    type MarketItem,
+    type MarketPriceItem,
+  } from "../../../services/marketplace";
+
+  const user = getStoredUser();
+  const isAdmin = user?.role === "admin";
+
+  const adminPanel = document.getElementById("admin-panel") as HTMLElement;
+  const exportBtn = document.getElementById("export-btn") as HTMLAnchorElement;
+  const filterForm = document.getElementById("filter-form") as HTMLFormElement;
+  const filterQ = document.getElementById("filter-q") as HTMLInputElement;
+  const filterDistrict = document.getElementById("filter-district") as HTMLInputElement;
+  const filterMarket = document.getElementById("filter-market") as HTMLSelectElement;
+  const pricesBody = document.getElementById("prices-body") as HTMLDivElement;
+
+  const priceMarketSelect = document.getElementById("price-market") as HTMLSelectElement;
+  const priceForm = document.getElementById("price-form") as HTMLFormElement;
+  const priceMsg = document.getElementById("price-msg") as HTMLDivElement;
+  const csvForm = document.getElementById("csv-form") as HTMLFormElement;
+  const csvMsg = document.getElementById("csv-msg") as HTMLDivElement;
+
+  if (isAdmin) {
+    adminPanel.hidden = false;
+  }
+
+  function syncExportLink() {
+    exportBtn.href = getMarketPricesExportUrl(filterDistrict.value);
+  }
+
+  function populateMarkets(markets: MarketItem[]) {
+    filterMarket.innerHTML =
+      `<option value="">All markets</option>` +
+      markets.map((m) => `<option value="${m.id}">${m.name} (${m.district})</option>`).join("");
+
+    priceMarketSelect.innerHTML = markets
+      .map((m) => `<option value="${m.id}">${m.name} (${m.district})</option>`)
+      .join("");
+  }
+
+  function renderPrices(rows: MarketPriceItem[]) {
+    if (!rows.length) {
+      pricesBody.innerHTML = `<p class="muted">No market prices match these filters.</p>`;
+      return;
+    }
+    pricesBody.innerHTML = `
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Crop</th>
+            <th>Market</th>
+            <th>District</th>
+            <th>Unit</th>
+            <th class="right">Price (NPR)</th>
+            <th>Updated</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows
+            .map(
+              (r) => `
+                <tr>
+                  <td><strong>${r.crop_name}</strong></td>
+                  <td>${r.market_name}</td>
+                  <td>${r.market_district}</td>
+                  <td>${r.unit}</td>
+                  <td class="num right">${Number(r.price_per_unit).toFixed(2)}</td>
+                  <td class="muted">${new Date(r.updated_at).toLocaleDateString()}</td>
+                </tr>
+              `
+            )
+            .join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function showAlert(el: HTMLDivElement, text: string, isError = false) {
+    el.textContent = text;
+    el.className = `alert ${isError ? "alert-error" : "alert-ok"}`;
+    el.hidden = false;
+  }
+
+  async function loadPrices() {
+    syncExportLink();
+    try {
+      const rows = await getMarketPrices({
+        q: filterQ.value,
+        district: filterDistrict.value,
+        market: filterMarket.value,
+      });
+      renderPrices(rows);
+    } catch {
+      pricesBody.innerHTML = `<p class="muted">Could not load market prices.</p>`;
+    }
+  }
+
+  async function init() {
+    try {
+      const markets = await getMarkets();
+      populateMarkets(markets);
+    } catch {
+      // Keep default dropdown
+    }
+    await loadPrices();
+  }
+
+  filterForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadPrices();
+  });
+
+  priceForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    priceMsg.hidden = true;
+    try {
+      await createMarketPrice({
+        market: Number(priceMarketSelect.value),
+        crop: Number((document.getElementById("price-crop-id") as HTMLInputElement).value),
+        unit: (document.getElementById("price-unit") as HTMLSelectElement).value as
+          | "kg"
+          | "quintal"
+          | "dozen",
+        price_per_unit: String((document.getElementById("price-amount") as HTMLInputElement).value),
+      });
+      showAlert(priceMsg, "Price saved.");
+      priceForm.reset();
+      await loadPrices();
+    } catch (err) {
+      const apiErr = (err || {}) as ApiErrorShape;
+      showAlert(priceMsg, apiErr.message || "Failed to save price.", true);
+    }
+  });
+
+  csvForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    csvMsg.hidden = true;
+    const fileInput = document.getElementById("csv-file") as HTMLInputElement;
+    const file = fileInput.files?.[0];
+    if (!file) return;
+
+    try {
+      const summary = await uploadMarketPricesCSV(file);
+      const errNote = summary.errors.length ? ` (${summary.errors.length} row errors)` : "";
+      showAlert(
+        csvMsg,
+        `Imported: ${summary.created} created, ${summary.updated} updated${errNote}.`,
+        summary.errors.length > 0 && summary.created === 0 && summary.updated === 0
+      );
+      csvForm.reset();
+      await loadPrices();
+    } catch (err) {
+      const apiErr = (err || {}) as { detail?: string; message?: string };
+      showAlert(csvMsg, apiErr.detail || apiErr.message || "CSV upload failed.", true);
+    }
+  });
+
+  init();
+</script>
+
+<style>
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+    margin-bottom: 1rem;
+  }
+
+  .card h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.02rem;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+    flex-wrap: wrap;
+  }
+
+  .filters {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr auto;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .form-grid {
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  label {
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  input,
+  select {
+    padding: 0.58rem 0.72rem;
+    border: 1px solid #cbd5cf;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    background: #fff;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.9rem;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 0.6rem 0.95rem;
+  }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--primary);
+    border: 1px solid var(--border);
+    padding: 0.55rem 0.85rem;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  .table th,
+  .table td {
+    text-align: left;
+    padding: 0.6rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .right {
+    text-align: right !important;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin: 0;
+  }
+
+  .alert {
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+  }
+
+  .alert-ok {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
+  .alert-error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+  }
+
+  @media (max-width: 860px) {
+    .filters,
+    .two-col,
+    .row-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

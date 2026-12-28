@@ -1,0 +1,328 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Admin Console" activeNav="dashboard">
+  <div id="guard-msg" class="card muted">Checking permissions...</div>
+
+  <div id="admin-content" hidden>
+    <section class="two-col">
+      <article class="card">
+        <h2>Add Market</h2>
+        <form id="market-form" class="form-grid">
+          <div id="market-msg" class="alert" hidden></div>
+          <div class="field">
+            <label for="m-name">Market name</label>
+            <input id="m-name" type="text" placeholder="e.g., Kalimati" required />
+          </div>
+          <div class="field">
+            <label for="m-district">District</label>
+            <input id="m-district" type="text" placeholder="e.g., Kathmandu" required />
+          </div>
+          <div class="field">
+            <label for="m-address">Address</label>
+            <input id="m-address" type="text" placeholder="Kalimati, Kathmandu" />
+          </div>
+          <button type="submit" class="btn-primary">Create Market</button>
+        </form>
+      </article>
+
+      <article class="card">
+        <h2>Add Crop</h2>
+        <form id="crop-form" class="form-grid">
+          <div id="crop-msg" class="alert" hidden></div>
+          <div class="field">
+            <label for="c-name">Crop name</label>
+            <input id="c-name" type="text" placeholder="e.g., Cauliflower" required />
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="c-category">Category</label>
+              <input id="c-category" type="text" placeholder="Vegetable" />
+            </div>
+            <div class="field">
+              <label for="c-season">Season</label>
+              <select id="c-season">
+                <option value="winter">Winter</option>
+                <option value="spring">Spring</option>
+                <option value="monsoon">Monsoon</option>
+                <option value="autumn">Autumn</option>
+                <option value="year_round">Year-Round</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="c-harvest">Harvest days</label>
+            <input id="c-harvest" type="number" min="1" placeholder="90" />
+          </div>
+          <button type="submit" class="btn-primary">Create Crop</button>
+        </form>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Expert Verification</h2>
+        <a class="btn-secondary" href="/marketplace">Open Price & CSV Tools</a>
+      </div>
+      <div id="experts-body" class="muted">Loading experts...</div>
+    </section>
+  </div>
+</DashboardLayout>
+
+<script>
+  import {
+    createCrop,
+    createMarket,
+    getExperts,
+    setExpertVerification,
+  } from "../../../services/admin";
+  import { getStoredUser, type ApiErrorShape } from "../../../services/auth";
+  import type { CropItem } from "../../../services/crops";
+
+  const user = getStoredUser();
+  const guardMsg = document.getElementById("guard-msg") as HTMLDivElement;
+  const adminContent = document.getElementById("admin-content") as HTMLDivElement;
+
+  if (!user || user.role !== "admin") {
+    guardMsg.textContent = "Admin access required. Redirecting to dashboard...";
+    setTimeout(() => {
+      window.location.href = "/dashboard";
+    }, 800);
+  } else {
+    guardMsg.hidden = true;
+    adminContent.hidden = false;
+    loadExperts();
+  }
+
+  function showAlert(el: HTMLDivElement, text: string, isError = false) {
+    el.textContent = text;
+    el.className = `alert ${isError ? "alert-error" : "alert-ok"}`;
+    el.hidden = false;
+  }
+
+  async function loadExperts() {
+    const body = document.getElementById("experts-body") as HTMLDivElement;
+    try {
+      const experts = await getExperts();
+      if (!experts.length) {
+        body.innerHTML = `<p class="muted">No expert accounts registered yet.</p>`;
+        return;
+      }
+      body.innerHTML = `
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Expert</th>
+              <th>Email</th>
+              <th>Specialization</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${experts
+              .map(
+                (ex) => `
+                  <tr>
+                    <td><strong>${ex.full_name || ex.username}</strong></td>
+                    <td>${ex.email}</td>
+                    <td>${ex.specialization || "—"}</td>
+                    <td>${ex.is_verified_expert ? "Verified" : "Pending"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn-secondary"
+                        data-verify-id="${ex.id}"
+                        data-next="${ex.is_verified_expert ? "false" : "true"}"
+                      >
+                        ${ex.is_verified_expert ? "Revoke" : "Verify"}
+                      </button>
+                    </td>
+                  </tr>
+                `
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+
+      body.querySelectorAll<HTMLButtonElement>("[data-verify-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.dataset.verifyId);
+          const next = btn.dataset.next === "true";
+          await setExpertVerification(id, next);
+          await loadExperts();
+        });
+      });
+    } catch {
+      body.innerHTML = `<p class="muted">Could not load experts (check /auth/experts/ endpoint).</p>`;
+    }
+  }
+
+  document.getElementById("market-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById("market-msg") as HTMLDivElement;
+    msg.hidden = true;
+    try {
+      await createMarket({
+        name: (document.getElementById("m-name") as HTMLInputElement).value.trim(),
+        district: (document.getElementById("m-district") as HTMLInputElement).value.trim(),
+        address: (document.getElementById("m-address") as HTMLInputElement).value.trim(),
+      });
+      showAlert(msg, "Market created.");
+      (e.target as HTMLFormElement).reset();
+    } catch (err) {
+      const apiErr = (err || {}) as ApiErrorShape;
+      showAlert(msg, apiErr.message || "Failed to create market.", true);
+    }
+  });
+
+  document.getElementById("crop-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById("crop-msg") as HTMLDivElement;
+    msg.hidden = true;
+    const harvestRaw = (document.getElementById("c-harvest") as HTMLInputElement).value;
+    try {
+      await createCrop({
+        name: (document.getElementById("c-name") as HTMLInputElement).value.trim(),
+        category: (document.getElementById("c-category") as HTMLInputElement).value.trim(),
+        season: (document.getElementById("c-season") as HTMLSelectElement).value as CropItem["season"],
+        harvest_days: harvestRaw ? Number(harvestRaw) : null,
+      });
+      showAlert(msg, "Crop created.");
+      (e.target as HTMLFormElement).reset();
+    } catch (err) {
+      const apiErr = (err || {}) as ApiErrorShape;
+      showAlert(msg, apiErr.message || "Failed to create crop.", true);
+    }
+  });
+</script>
+
+<style>
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+  }
+
+  .card h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.02rem;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .form-grid {
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  label {
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  input,
+  select {
+    padding: 0.58rem 0.72rem;
+    border: 1px solid #cbd5cf;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    background: #fff;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.88rem;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 0.65rem 0.95rem;
+  }
+
+  .btn-secondary {
+    background: var(--primary-soft);
+    color: var(--primary);
+    border: none;
+    padding: 0.42rem 0.72rem;
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  .table th,
+  .table td {
+    text-align: left;
+    padding: 0.55rem 0.45rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .alert {
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+  }
+
+  .alert-ok {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
+  .alert-error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 860px) {
+    .two-col,
+    .row-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

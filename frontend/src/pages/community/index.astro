@@ -1,0 +1,345 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Expert Consultations" activeNav="community">
+  <section class="two-col">
+    <article class="card">
+      <h2>Ask an Agricultural Expert</h2>
+      <form id="ask-form" class="form-grid">
+        <div id="ask-msg" class="alert" hidden></div>
+
+        <div class="field">
+          <label for="q-title">Title</label>
+          <input id="q-title" type="text" placeholder="e.g., Yellowing leaves on tomato seedlings" required />
+        </div>
+
+        <div class="field">
+          <label for="q-district">District</label>
+          <input id="q-district" type="text" placeholder="e.g., Kavre" />
+        </div>
+
+        <div class="field">
+          <label for="q-desc">Description</label>
+          <textarea id="q-desc" rows="4" placeholder="Include soil, recent rain, or spray history..." required></textarea>
+        </div>
+
+        <button type="submit" class="btn-primary">Post Question</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>Consultation Feed</h2>
+        <select id="status-filter" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="open">Open</option>
+          <option value="answered">Answered</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+      <div id="queries-list" class="stack">
+        <p class="muted">Loading consultations...</p>
+      </div>
+    </article>
+  </section>
+</DashboardLayout>
+
+<script>
+  import { apiFetch } from "../../../services/api";
+  import { getStoredUser, type ApiErrorShape } from "../../../services/auth";
+  import type { PaginatedResponse } from "../../../services/dashboard";
+
+  interface Answer {
+    id: number;
+    expert_name: string;
+    expert_verified: boolean;
+    body: string;
+    created_at: string;
+  }
+
+  interface QueryItem {
+    id: number;
+    title: string;
+    description: string;
+    district: string;
+    status: "open" | "answered" | "closed";
+    farmer_email: string;
+    answers: Answer[];
+  }
+
+  const user = getStoredUser();
+  const canAnswer = user?.role === "expert" && user?.is_verified_expert;
+
+  const askForm = document.getElementById("ask-form") as HTMLFormElement;
+  const askMsg = document.getElementById("ask-msg") as HTMLDivElement;
+  const statusFilter = document.getElementById("status-filter") as HTMLSelectElement;
+  const queriesList = document.getElementById("queries-list") as HTMLDivElement;
+
+  async function loadQueries() {
+    const sp = new URLSearchParams();
+    if (statusFilter.value) sp.set("status", statusFilter.value);
+    const data = await apiFetch<PaginatedResponse<QueryItem> | QueryItem[]>(
+      `/community/queries/${sp.toString() ? `?${sp.toString()}` : ""}`
+    );
+    const items = Array.isArray(data) ? data : data.results || [];
+
+    if (!items.length) {
+      queriesList.innerHTML = `<p class="muted">No consultation queries found.</p>`;
+      return;
+    }
+
+    queriesList.innerHTML = items
+      .map(
+        (q) => `
+          <article class="q-card">
+            <div class="q-head">
+              <strong>#${q.id} ${q.title}</strong>
+              <span class="pill">${q.status}</span>
+            </div>
+            <p class="q-desc">${q.description}</p>
+            <div class="q-meta">${q.farmer_email}${q.district ? ` · ${q.district}` : ""}</div>
+
+            <div class="answers">
+              ${(q.answers || [])
+                .map(
+                  (a) => `
+                    <div class="answer">
+                      <div class="ans-head">
+                        <strong>${a.expert_name}</strong>
+                        ${a.expert_verified ? `<span class="badge-ok">Verified Expert</span>` : ""}
+                      </div>
+                      <p>${a.body}</p>
+                    </div>
+                  `
+                )
+                .join("")}
+            </div>
+
+            ${
+              canAnswer
+                ? `
+                  <form class="reply-form" data-query-id="${q.id}">
+                    <input type="text" name="body" placeholder="Write verified agronomic advice..." required />
+                    <button type="submit" class="btn-secondary">Reply</button>
+                  </form>
+                `
+                : ""
+            }
+          </article>
+        `
+      )
+      .join("");
+
+    queriesList.querySelectorAll<HTMLFormElement>(".reply-form").forEach((rf) => {
+      rf.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const qid = Number(rf.dataset.queryId);
+        const input = rf.querySelector("input") as HTMLInputElement;
+        await apiFetch(`/community/queries/${qid}/answers/`, {
+          method: "POST",
+          body: JSON.stringify({ body: input.value.trim() }),
+        });
+        input.value = "";
+        await loadQueries();
+      });
+    });
+  }
+
+  askForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    askMsg.hidden = true;
+    try {
+      await apiFetch("/community/queries/", {
+        method: "POST",
+        body: JSON.stringify({
+          title: (document.getElementById("q-title") as HTMLInputElement).value.trim(),
+          district: (document.getElementById("q-district") as HTMLInputElement).value.trim(),
+          description: (document.getElementById("q-desc") as HTMLTextAreaElement).value.trim(),
+        }),
+      });
+      askMsg.textContent = "Question posted.";
+      askMsg.className = "alert alert-ok";
+      askMsg.hidden = false;
+      askForm.reset();
+      await loadQueries();
+    } catch (err) {
+      const apiErr = (err || {}) as ApiErrorShape;
+      askMsg.textContent = apiErr.message || "Could not post question.";
+      askMsg.className = "alert alert-error";
+      askMsg.hidden = false;
+    }
+  });
+
+  statusFilter.addEventListener("change", loadQueries);
+  loadQueries();
+</script>
+
+<style>
+  .two-col {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+  }
+
+  .card h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.02rem;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .form-grid,
+  .stack {
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  label {
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  input,
+  textarea,
+  select {
+    padding: 0.58rem 0.72rem;
+    border: 1px solid #cbd5cf;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-family: inherit;
+    background: #fff;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.88rem;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 0.65rem 0.95rem;
+  }
+
+  .btn-secondary {
+    background: var(--primary-soft);
+    color: var(--primary);
+    border: none;
+    padding: 0.5rem 0.8rem;
+  }
+
+  .q-card {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 0.9rem;
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .q-head,
+  .ans-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .q-desc,
+  .answer p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+
+  .q-meta {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .pill,
+  .badge-ok {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.18rem 0.5rem;
+    border-radius: 999px;
+    text-transform: capitalize;
+  }
+
+  .answers {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.25rem;
+  }
+
+  .answer {
+    background: var(--surface);
+    border-left: 3px solid var(--accent);
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+  }
+
+  .reply-form {
+    display: flex;
+    gap: 0.45rem;
+    margin-top: 0.25rem;
+  }
+
+  .reply-form input {
+    flex: 1;
+  }
+
+  .alert {
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+  }
+
+  .alert-ok {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
+  .alert-error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 900px) {
+    .two-col {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

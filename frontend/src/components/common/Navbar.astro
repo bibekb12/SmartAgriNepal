@@ -5,7 +5,10 @@ const links = [
   { name: "Weather", href: "/weather" },
   { name: "Marketplace", href: "/marketplace" },
   { name: "Community", href: "/community" },
+  { name: "Alert", href: "/notifications"}
 ];
+
+import "../../styles/global.css";
 ---
 
 <header class="border-b border-gray-200 bg-white">
@@ -15,7 +18,7 @@ const links = [
       SmartAgri<span class="text-gray-800">Nepal</span>
     </a>
 
-    <div class="hidden items-center gap-7 md:flex">
+    <div id="logged-link" class="hidden items-center gap-7 md:flex">
       {links.map((link) => (
         <a
           href={link.href}
@@ -44,3 +47,13 @@ const links = [
 
   </nav>
 </header>
+<script>
+import { User } from "lucide-astro"
+
+const logged = document.getElementById('logged-link') as HTMLDivElement
+
+if (!User){
+  logged.hidden = true ;
+}
+
+</script>

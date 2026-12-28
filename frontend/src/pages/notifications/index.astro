@@ -1,0 +1,299 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Notifications" activeNav="notifications">
+  <section class="card">
+    <div class="card-head">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-filter="">All</button>
+        <button type="button" class="tab" data-filter="false">Unread</button>
+        <button type="button" class="tab" data-filter="true">Read</button>
+      </div>
+
+      <button id="mark-all-btn" type="button" class="btn-secondary">Mark all as read</button>
+    </div>
+
+    <ul id="notif-list" class="list">
+      <li class="muted">Loading notifications...</li>
+    </ul>
+
+    <div class="pager">
+      <button id="prev-btn" type="button" class="btn-secondary" disabled>Previous</button>
+      <span id="page-info" class="muted">Page 1</span>
+      <button id="next-btn" type="button" class="btn-secondary" disabled>Next</button>
+    </div>
+  </section>
+</DashboardLayout>
+
+<script>
+  import {
+    deleteNotification,
+    listNotifications,
+    markAllNotificationsAsRead,
+    markNotificationAsRead,
+  } from "../../../services/notifications";
+
+  let currentFilter: "" | "true" | "false" = "";
+  let currentPage = 1;
+  let totalPages = 1;
+
+  const listEl = document.getElementById("notif-list") as HTMLUListElement;
+  const pageInfo = document.getElementById("page-info") as HTMLSpanElement;
+  const prevBtn = document.getElementById("prev-btn") as HTMLButtonElement;
+  const nextBtn = document.getElementById("next-btn") as HTMLButtonElement;
+  const markAllBtn = document.getElementById("mark-all-btn") as HTMLButtonElement;
+
+  function syncBadges(unreadCount: number) {
+    for (const id of ["sidebar-unread", "topbar-unread"]) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = String(unreadCount);
+        el.hidden = unreadCount === 0;
+      }
+    }
+  }
+
+  async function loadPage() {
+    try {
+      const data = await listNotifications({
+        page: currentPage,
+        pageSize: 10,
+        isRead: currentFilter,
+      });
+
+      totalPages = Math.max(1, data.total_pages || 1);
+      pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+      prevBtn.disabled = currentPage <= 1;
+      nextBtn.disabled = currentPage >= totalPages;
+      syncBadges(data.unread_count ?? 0);
+
+      const items = data.results || [];
+      if (!items.length) {
+        listEl.innerHTML = `<li class="muted">No notifications in this view.</li>`;
+        return;
+      }
+
+      listEl.innerHTML = items
+        .map(
+          (n) => `
+            <li class="item ${n.is_read ? "" : "unread"}">
+              <div class="item-main">
+                <div class="item-top">
+                  <strong>${n.title || "Notification"}</strong>
+                  <span class="kind">${n.kind.replace("_", " ")}</span>
+                </div>
+                <p>${n.message}</p>
+                <div class="item-foot">
+                  <span class="muted">${new Date(n.created_at).toLocaleString()}</span>
+                  ${n.target_url ? `<a href="${n.target_url}">Open</a>` : ""}
+                </div>
+              </div>
+              <div class="item-actions">
+                ${
+                  n.is_read
+                    ? ""
+                    : `<button type="button" class="btn-mini" data-read="${n.id}">Mark read</button>`
+                }
+                <button type="button" class="btn-danger-mini" data-del="${n.id}">Delete</button>
+              </div>
+            </li>
+          `
+        )
+        .join("");
+
+      listEl.querySelectorAll<HTMLButtonElement>("[data-read]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await markNotificationAsRead(Number(btn.dataset.read));
+          await loadPage();
+        });
+      });
+
+      listEl.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await deleteNotification(Number(btn.dataset.del));
+          await loadPage();
+        });
+      });
+    } catch {
+      listEl.innerHTML = `<li class="muted">Could not load notifications.</li>`;
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      currentFilter = (tab.dataset.filter || "") as "" | "true" | "false";
+      currentPage = 1;
+      loadPage();
+    });
+  });
+
+  markAllBtn.addEventListener("click", async () => {
+    await markAllNotificationsAsRead();
+    await loadPage();
+  });
+
+  prevBtn.addEventListener("click", () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      loadPage();
+    }
+  });
+
+  nextBtn.addEventListener("click", () => {
+    if (currentPage < totalPages) {
+      currentPage += 1;
+      loadPage();
+    }
+  });
+
+  loadPage();
+</script>
+
+<style>
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .tab {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    padding: 0.45rem 0.8rem;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tab.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+    border-color: var(--primary);
+  }
+
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .item {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  .item.unread {
+    border-left: 4px solid var(--primary);
+    background: var(--primary-soft);
+  }
+
+  .item-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .kind {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--primary);
+    background: #fff;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    text-transform: capitalize;
+  }
+
+  .item p {
+    margin: 0.3rem 0;
+    font-size: 0.9rem;
+  }
+
+  .item-foot {
+    display: flex;
+    gap: 0.85rem;
+    font-size: 0.8rem;
+  }
+
+  .item-foot a {
+    color: var(--primary);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .item-actions {
+    display: flex;
+    gap: 0.4rem;
+    align-items: flex-start;
+    flex-shrink: 0;
+  }
+
+  .btn-secondary,
+  .btn-mini,
+  .btn-danger-mini {
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.84rem;
+  }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--primary);
+    border: 1px solid var(--border);
+    padding: 0.5rem 0.85rem;
+  }
+
+  .btn-mini {
+    background: #fff;
+    color: var(--primary);
+    border: 1px solid var(--border);
+    padding: 0.35rem 0.6rem;
+  }
+
+  .btn-danger-mini {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+</style>

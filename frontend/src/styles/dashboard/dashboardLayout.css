@@ -1,0 +1,213 @@
+      :root {
+        --bg: #f6f8f7;
+        --surface: #ffffff;
+        --border: #e2e8e4;
+        --text: #1f2937;
+        --muted: #526058;
+        --primary: #1b5e20;
+        --primary-hover: #2e7d32;
+        --primary-soft: #e8f3ea;
+        --accent: #4caf50;
+        --warn-bg: #fffbeb;
+        --warn-text: #92400e;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      .shell {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 248px 1fr;
+      }
+
+      .sidebar {
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        padding: 1.25rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        text-decoration: none;
+        color: var(--primary);
+        font-weight: 700;
+        font-size: 1.05rem;
+        padding: 0.25rem 0.5rem;
+      }
+
+      .brand-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--accent);
+      }
+
+      .nav-list {
+        display: grid;
+        gap: 0.25rem;
+      }
+
+      .nav-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.65rem 0.75rem;
+        border-radius: 8px;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.92rem;
+        font-weight: 500;
+      }
+
+      .nav-item:hover,
+      .nav-item[data-active="true"] {
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-weight: 600;
+      }
+
+      .sidebar-footer {
+        margin-top: auto;
+        border-top: 1px solid var(--border);
+        padding-top: 0.85rem;
+        display: grid;
+        gap: 0.5rem;
+      }
+
+      .user-chip {
+        font-size: 0.82rem;
+        color: var(--muted);
+        padding: 0 0.25rem;
+        word-break: break-word;
+      }
+
+      .btn-logout {
+        width: 100%;
+        padding: 0.58rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .btn-logout:hover {
+        background: #f3f5f4;
+      }
+
+      .main-wrap {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 0.85rem 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+
+      .topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .menu-btn {
+        display: none;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: 8px;
+        padding: 0.45rem 0.65rem;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      .page-title {
+        margin: 0;
+        font-size: 1.15rem;
+        color: var(--primary);
+      }
+
+      .bell-link {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        text-decoration: none;
+        color: var(--text);
+        font-size: 0.88rem;
+        font-weight: 600;
+      }
+
+      .badge {
+        background: var(--primary);
+        color: #fff;
+        font-size: 0.75rem;
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .content {
+        padding: 1.5rem;
+        max-width: 1200px;
+        width: 100%;
+      }
+
+      .backdrop {
+        display: none;
+      }
+
+      @media (max-width: 860px) {
+        .shell {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          position: fixed;
+          left: -260px;
+          z-index: 30;
+          transition: left 0.2s ease;
+        }
+        .sidebar.open {
+          left: 0;
+        }
+        .backdrop.open {
+          display: block;
+          position: fixed;
+          inset: 0;
+          background: rgba(0, 0, 0, 0.35);
+          z-index: 20;
+        }
+        .menu-btn {
+          display: inline-flex;
+        }
+      }

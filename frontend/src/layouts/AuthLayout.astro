@@ -1,0 +1,30 @@
+---
+interface Props {
+  title: string;
+  subtitle: string;
+}
+
+const { title, subtitle } = Astro.props;
+
+import Navbar from '../components/common/Navbar.astro';
+import "../styles/auth/authLayout.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title} — SmartAgri Nepal</title>
+  </head>
+  <body>   
+    <Navbar />
+    <main class="auth-main">
+        <section class="auth-card" aria-labelledby="auth-heading">
+            <h1 id="auth-heading" class="auth-title">{title}</h1>
+            <p class="auth-subtitle">{subtitle}</p>
+            <slot />
+      </section>
+    </main>
+  </body>
+</html>

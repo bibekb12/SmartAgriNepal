@@ -1,0 +1,192 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+import "../../styles/dashboard/index.css";
+---
+
+<DashboardLayout title="Dashboard" activeNav="dashboard">
+  <div id="stale-banner" class="banner" hidden>
+    Showing cached weather data because the live weather provider is temporarily unreachable.
+  </div>
+
+  <section class="kpi-grid" aria-label="Key metrics">
+    <article class="card kpi">
+      <span class="kpi-label">Registered Farms</span>
+      <strong id="kpi-farms" class="kpi-value">—</strong>
+    </article>
+    <article class="card kpi">
+      <span class="kpi-label">Unread Alerts</span>
+      <strong id="kpi-unread" class="kpi-value">—</strong>
+    </article>
+    <article class="card kpi">
+      <span class="kpi-label">Current Temp</span>
+      <strong id="kpi-temp" class="kpi-value">—</strong>
+    </article>
+  </section>
+
+  <section class="two-col">
+    <article class="card">
+      <div class="card-head">
+        <h2>Local Weather & Advisory</h2>
+        <form id="weather-form" class="inline-form">
+          <input id="location-input" type="text" value="Lalitpur" placeholder="District" aria-label="District" />
+          <button type="submit" class="btn-secondary">Check</button>
+        </form>
+      </div>
+      <div id="weather-body" class="muted">Loading weather...</div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>Recent Notifications</h2>
+        <a class="link" href="/notifications">View all</a>
+      </div>
+      <ul id="notif-list" class="list">
+        <li class="muted">Loading notifications...</li>
+      </ul>
+    </article>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>My Farms</h2>
+      <div class="actions">
+        <a class="btn-primary" href="/crops">Run Crop Advisory</a>
+        <a class="btn-secondary" href="/marketplace">Compare Prices</a>
+      </div>
+    </div>
+    <div id="farms-body" class="muted">Loading farms...</div>
+  </section>
+</DashboardLayout>
+
+<script>
+  import { getStoredUser } from "../../../services/auth";
+  import {
+    getFarms,
+    getNotifications,
+    getWeatherByLocation,
+    markNotificationRead,
+    type FarmSummary,
+  } from "../../../services/dashboard";
+
+  const user = getStoredUser();
+  const locationInput = document.getElementById("location-input") as HTMLInputElement;
+  const weatherForm = document.getElementById("weather-form") as HTMLFormElement;
+  const weatherBody = document.getElementById("weather-body") as HTMLDivElement;
+  const staleBanner = document.getElementById("stale-banner") as HTMLDivElement;
+  const notifList = document.getElementById("notif-list") as HTMLUListElement;
+  const farmsBody = document.getElementById("farms-body") as HTMLDivElement;
+
+  function setText(id: string, value: string) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
+  async function loadWeather(location: string) {
+    try {
+      const res = await getWeatherByLocation(location);
+      staleBanner.hidden = !res.stale;
+      setText("kpi-temp", `${res.data.temp_c}°C`);
+      weatherBody.innerHTML = `
+        <div class="weather-summary">
+          <strong>${res.data.location}</strong> · ${res.data.condition} · Humidity ${res.data.humidity}% · Rain ${res.data.rainfall_mm} mm
+        </div>
+        <p class="tip">${res.farming_tip}</p>
+      `;
+    } catch {
+      weatherBody.innerHTML = `<span class="muted">Weather unavailable for "${location}".</span>`;
+    }
+  }
+
+  async function loadFarms() {
+    try {
+      const data = await getFarms();
+      const farms: FarmSummary[] = Array.isArray(data) ? data : data.results || [];
+      setText("kpi-farms", String(farms.length));
+      if (!farms.length) {
+        farmsBody.innerHTML = `<p class="muted">No farms registered yet.</p>`;
+        return;
+      }
+      farmsBody.innerHTML = `
+        <table class="table">
+          <thead>
+            <tr><th>Name</th><th>District</th><th>Soil</th><th>pH</th></tr>
+          </thead>
+          <tbody>
+            ${farms
+              .slice(0, 5)
+              .map(
+                (f) => `
+                  <tr>
+                    <td>${f.name}</td>
+                    <td>${f.district || "—"}</td>
+                    <td>${f.soil_type || "—"}</td>
+                    <td class="num">${f.soil_ph ?? "—"}</td>
+                  </tr>
+                `
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+    } catch {
+      setText("kpi-farms", "0");
+      farmsBody.innerHTML = `<p class="muted">Could not load farms right now.</p>`;
+    }
+  }
+
+  async function loadNotifications() {
+    try {
+      const data = await getNotifications(5);
+      const unread = data.unread_count ?? 0;
+      setText("kpi-unread", String(unread));
+      const items = data.results || [];
+      if (!items.length) {
+        notifList.innerHTML = `<li class="muted">No notifications yet.</li>`;
+        return;
+      }
+      notifList.innerHTML = items
+        .map(
+          (n) => `
+            <li class="notif-row ${n.is_read ? "" : "unread"}">
+              <div>
+                <strong>${n.title || "Update"}</strong>
+                <p>${n.message}</p>
+              </div>
+              ${
+                n.is_read
+                  ? ""
+                  : `<button type="button" class="btn-mini" data-read-id="${n.id}">Mark read</button>`
+              }
+            </li>
+          `
+        )
+        .join("");
+
+      notifList.querySelectorAll<HTMLButtonElement>("[data-read-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.dataset.readId);
+          await markNotificationRead(id);
+          await loadNotifications();
+        });
+      });
+    } catch {
+      setText("kpi-unread", "0");
+      notifList.innerHTML = `<li class="muted">Notifications unavailable.</li>`;
+    }
+  }
+
+  weatherForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const loc = locationInput.value.trim();
+    if (loc) loadWeather(loc);
+  });
+
+  const initialLocation =
+    (user as { farmer_profile?: { district?: string } } | null)?.farmer_profile?.district ||
+    "Lalitpur";
+  locationInput.value = initialLocation;
+
+  loadWeather(initialLocation);
+  loadFarms();
+  loadNotifications();
+</script>
